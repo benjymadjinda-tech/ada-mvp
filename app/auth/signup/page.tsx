@@ -14,6 +14,7 @@ export default function SignupPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [confirmationRequired, setConfirmationRequired] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,8 +22,12 @@ export default function SignupPage() {
     setLoading(true);
 
     try {
-      await signUp(email, password, name);
+      const result = await signUp(email, password, name);
       setSuccess(true);
+      if (!result.session) {
+        setConfirmationRequired(true);
+        return;
+      }
       // After signup, go to onboarding
       setTimeout(() => router.push("/onboarding"), 1500);
     } catch (err: any) {
@@ -41,8 +46,15 @@ export default function SignupPage() {
             Compte créé !
           </h1>
           <p className="text-gray-500 text-sm">
-            Redirection vers l’onboarding…
+            {confirmationRequired
+              ? "Vérifie ton adresse e-mail, puis connecte-toi pour commencer l’onboarding."
+              : "Redirection vers l’onboarding…"}
           </p>
+          {confirmationRequired && (
+            <Link href="/auth/login" className="inline-block mt-5 text-ada-violet underline">
+              Aller à la connexion
+            </Link>
+          )}
         </div>
       </div>
     );

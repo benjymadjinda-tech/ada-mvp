@@ -2,36 +2,74 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SUBJECTS, EDUCATION_LEVELS } from "@/lib/utils";
+import { EDUCATION_LEVELS } from "@/lib/utils";
+import { learningFetch } from "@/lib/learning-client";
+
+type DashboardData = {
+  profile: {
+    educationLevel: string | null;
+    subjects: { slug: string; name: string; icon: string | null; goal: string | null }[];
+  } | null;
+  lessons: {
+    id: string;
+    title: string;
+    durationMin: number | null;
+    subject: { slug: string; name: string; icon: string | null };
+    status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+    exerciseCount: number;
+    completedExercises: number;
+  }[];
+  progress: { completedLessons: number; totalLessons: number; percent: number };
+};
 
 export default function DashboardPage() {
-  const [data, setData] = useState<{
-    subjects: string[];
-    educationLevel: string;
-    goal: string;
-  } | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const raw = localStorage.getItem("ada_onboarding");
-    if (raw) setData(JSON.parse(raw));
+    let active = true;
+    learningFetch("/api/learning")
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "Impossible de charger ton parcours.");
+        }
+        if (active) setData(result as DashboardData);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Impossible de charger ton parcours pour le moment."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const selectedSubjects = SUBJECTS.filter((s) =>
-    data?.subjects?.includes(s.slug)
-  );
-  const eduLabel =
-    EDUCATION_LEVELS.find((e) => e.id === data?.educationLevel)?.label || "";
+  const subjects = data?.profile?.subjects ?? [];
+  const educationLabel = EDUCATION_LEVELS.find(
+    (level) => level.id === data?.profile?.educationLevel
+  )?.label;
+  const progressPercent = data?.progress.percent ?? 0;
 
   return (
     <div className="min-h-screen pb-20">
-      {/* Header */}
       <header className="bg-white border-b border-gray-100 px-4 md:px-6 py-4 flex items-center justify-between sticky top-0 z-10">
-        <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-ada-blue flex items-center justify-center text-white font-bold">
+        <Link href="/" className="flex items-center gap-2" aria-label="Ada, accueil">
+          <span className="w-9 h-9 rounded-xl bg-ada-blue flex items-center justify-center text-white font-bold">
             A
-          </div>
+          </span>
           <span className="font-bold text-ada-blue">Ada</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-4">
           <Link
             href="/tutor"
@@ -39,95 +77,131 @@ export default function DashboardPage() {
           >
             Tuteur IA
           </Link>
-          <div className="w-9 h-9 rounded-full bg-ada-violet text-white flex items-center justify-center text-sm font-semibold">
-            T
-          </div>
+          <span
+            className="w-9 h-9 rounded-full bg-ada-violet text-white flex items-center justify-center text-sm font-semibold"
+            aria-label="Profil"
+          >
+            A
+          </span>
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-4 md:px-6 py-8">
         <h1 className="text-xl md:text-2xl font-bold text-ada-blue mb-1">
-          Bonjour 👋
+          Bonjour
         </h1>
         <p className="text-gray-500 mb-6 text-sm">
-          {eduLabel}
-          {selectedSubjects.length > 0 &&
-            " · " + selectedSubjects.map((s) => s.name).join(", ")}
+          {educationLabel || (loading ? "Chargement de ton profil…" : "Ton parcours d’apprentissage")}
+          {subjects.length > 0 && ` · ${subjects.map((subject) => subject.name).join(", ")}`}
         </p>
 
-        {/* Progress placeholder */}
-        <div className="bg-white rounded-2xl p-5 border border-gray-100 mb-6">
+        {error && (
+          <p role="alert" className="bg-red-50 text-red-700 rounded-xl p-4 mb-6 text-sm">
+            {error} {error.includes("Reconnecte-toi") && <Link href="/auth/login" className="underline">Se connecter</Link>}
+          </p>
+        )}
+
+        <section className="bg-white rounded-2xl p-5 border border-gray-100 mb-6" aria-labelledby="progress-heading">
           <div className="flex justify-between items-center mb-2">
-            <span className="font-medium text-sm">Progression</span>
-            <span className="text-ada-violet font-bold">12 %</span>
+            <h2 id="progress-heading" className="font-medium text-sm">Progression des leçons</h2>
+            <span className="text-ada-violet font-bold">{loading ? "…" : `${progressPercent} %`}</span>
           </div>
-          <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
+          <div
+            className="h-2.5 bg-gray-100 rounded-full overflow-hidden"
+            role="progressbar"
+            aria-label="Progression des leçons"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent}
+          >
             <div
-              className="h-full bg-gradient-to-r from-ada-blue to-ada-violet rounded-full"
-              style={{ width: "12%" }}
+              className="h-full bg-gradient-to-r from-ada-blue to-ada-violet rounded-full transition-all"
+              style={{ width: `${progressPercent}%` }}
             />
           </div>
-        </div>
+          <p className="text-xs text-gray-500 mt-2">
+            {loading
+              ? "Chargement…"
+              : `${data?.progress.completedLessons ?? 0} leçon(s) terminée(s) sur ${data?.progress.totalLessons ?? 0}`}
+          </p>
+        </section>
 
-        {/* Quick actions */}
         <div className="grid grid-cols-2 gap-3 mb-8">
           <Link
             href="/tutor"
             className="bg-ada-blue text-white rounded-2xl p-4 text-left hover:opacity-90 transition"
           >
-            <div className="text-2xl mb-1">🤖</div>
-            <div className="font-semibold text-sm">Parler au tuteur IA</div>
-            <div className="text-xs opacity-80 mt-0.5">Indices & guidance</div>
+            <span className="text-2xl mb-1 block" aria-hidden="true">🤖</span>
+            <span className="font-semibold text-sm block">Parler au tuteur IA</span>
+            <span className="text-xs opacity-80 mt-0.5 block">Indices et accompagnement</span>
           </Link>
           <Link
             href="/tutor?mode=homework"
             className="bg-ada-violet text-white rounded-2xl p-4 text-left hover:opacity-90 transition"
           >
-            <div className="text-2xl mb-1">📝</div>
-            <div className="font-semibold text-sm">Corriger un devoir</div>
-            <div className="text-xs opacity-80 mt-0.5">Photo ou description</div>
+            <span className="text-2xl mb-1 block" aria-hidden="true">📝</span>
+            <span className="font-semibold text-sm block">Corriger un devoir</span>
+            <span className="text-xs opacity-80 mt-0.5 block">Photo ou description</span>
           </Link>
         </div>
 
-        {/* Subjects */}
-        <h2 className="font-bold mb-3">Tes matières</h2>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8">
-          {selectedSubjects.length === 0 ? (
-            <p className="text-sm text-gray-500 col-span-full">
-              Aucune matière sélectionnée.{" "}
-              <Link href="/onboarding" className="text-ada-violet underline">
-                Refaire l’onboarding
-              </Link>
-            </p>
-          ) : (
-            selectedSubjects.map((s) => (
-              <div
-                key={s.slug}
-                className="bg-white border border-gray-100 rounded-2xl p-4"
-              >
-                <div className="text-xl mb-1">{s.icon}</div>
-                <div className="font-medium text-sm">{s.name}</div>
-              </div>
-            ))
-          )}
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-bold">Tes matières et leçons</h2>
+          <Link href="/onboarding" className="text-sm text-ada-violet underline">
+            Modifier mes choix
+          </Link>
         </div>
 
-        {/* Placeholder for lessons */}
-        <div className="bg-violet-50 border border-violet-100 rounded-2xl p-5">
-          <h3 className="font-bold text-ada-blue text-sm mb-1">
-            Prochaine étape
-          </h3>
-          <p className="text-sm text-gray-600 mb-3">
-            Le contenu des leçons sera généré et adapté à ton niveau une fois
-            le tuteur IA et la base de données connectés.
+        {loading ? (
+          <p className="text-sm text-gray-500">Chargement des leçons…</p>
+        ) : !data?.profile ? (
+          <p className="text-sm text-gray-600 bg-white rounded-2xl p-5 border border-gray-100">
+            Ton parcours n’est pas encore enregistré. <Link href="/onboarding" className="text-ada-violet underline">Choisir mes matières</Link>
           </p>
-          <Link
-            href="/tutor"
-            className="inline-block px-4 py-2 bg-ada-violet text-white rounded-xl text-sm font-semibold"
-          >
-            Commencer avec le tuteur
-          </Link>
-        </div>
+        ) : subjects.length === 0 ? (
+          <p className="text-sm text-gray-600 bg-white rounded-2xl p-5 border border-gray-100">
+            Aucune matière sélectionnée. <Link href="/onboarding" className="text-ada-violet underline">Choisir mes matières</Link>
+          </p>
+        ) : (
+          <div className="space-y-5">
+            {subjects.map((subject) => {
+              const lessons = data.lessons.filter((lesson) => lesson.subject.slug === subject.slug);
+              return (
+                <section key={subject.slug} className="bg-white border border-gray-100 rounded-2xl p-4 md:p-5">
+                  <h3 className="font-semibold text-ada-blue mb-3">
+                    {subject.icon && <span className="mr-2" aria-hidden="true">{subject.icon}</span>}
+                    {subject.name}
+                  </h3>
+                  {lessons.length === 0 ? (
+                    <p className="text-sm text-gray-500">Aucune leçon disponible pour le moment.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {lessons.map((lesson) => (
+                        <li key={lesson.id}>
+                          <Link
+                            href={`/learn/${lesson.id}`}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-3 hover:border-ada-violet focus:outline-none focus:ring-2 focus:ring-ada-violet"
+                          >
+                            <span>
+                              <span className="block text-sm font-medium">{lesson.title}</span>
+                              <span className="block text-xs text-gray-500 mt-1">
+                                {lesson.completedExercises} / {lesson.exerciseCount} exercice(s) réussi(s)
+                                {lesson.durationMin ? ` · ${lesson.durationMin} min` : ""}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold text-ada-violet">
+                              {lesson.status === "COMPLETED" ? "Terminée" : lesson.status === "IN_PROGRESS" ? "En cours" : "À commencer"}
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </main>
     </div>
   );

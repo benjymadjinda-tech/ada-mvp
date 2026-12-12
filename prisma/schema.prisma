@@ -27,6 +27,7 @@ model User {
   // Relations
   subjects       UserSubject[]
   progress       Progress[]
+  exerciseAttempts ExerciseAttempt[]
   helpRequests   HelpRequest[]  @relation("Requester")
   helpGiven      HelpRequest[]  @relation("Helper")
   messagesSent   Message[]      @relation("Sender")
@@ -98,8 +99,42 @@ model Lesson {
 
   subject     Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   progress    Progress[]
+  exercises   Exercise[]
 
   @@map("lessons")
+}
+
+model Exercise {
+  id            String   @id @default(cuid())
+  lessonId      String
+  title         String
+  prompt        String
+  correctAnswer String
+  correction    String
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  lesson        Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempts      ExerciseAttempt[]
+
+  @@index([lessonId, order])
+  @@map("exercises")
+}
+
+model ExerciseAttempt {
+  id         String   @id @default(cuid())
+  userId     String
+  exerciseId String
+  answer     String
+  isCorrect  Boolean
+  feedback   String
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, exerciseId, createdAt])
+  @@map("exercise_attempts")
 }
 
 model Progress {
