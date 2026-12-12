@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "@/lib/auth";
+import { learningFetch } from "@/lib/learning-client";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,9 +21,12 @@ export default function LoginPage() {
 
     try {
       await signIn(email, password);
-      // Check if onboarding is done
-      const onboarding = localStorage.getItem("ada_onboarding");
-      router.push(onboarding ? "/dashboard" : "/onboarding");
+      const response = await learningFetch("/api/learning");
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Impossible de charger ton parcours.");
+      }
+      router.push(data.profile ? "/dashboard" : "/onboarding");
     } catch (err: any) {
       setError(err.message || "Erreur de connexion. Vérifie tes identifiants.");
     } finally {
