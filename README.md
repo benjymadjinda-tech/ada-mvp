@@ -18,7 +18,7 @@ Les routes d’apprentissage exigent une session Supabase valide. Les fonctions 
 
 | Couche | Technologie |
 |---|---|
-| Interface | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS |
+| Interface | Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind CSS |
 | Données | PostgreSQL et Prisma |
 | Authentification | Supabase Auth |
 | Tuteur IA | OpenAI, si `OPENAI_API_KEY` est configurée |
@@ -55,6 +55,8 @@ npm run build
 ```
 
 `npm test` lance les tests des calculs et un test du parcours complet contre PostgreSQL. Le test de persistance est ignoré si `DATABASE_URL` n’est pas définie; il s’exécute dans la CI avec une base PostgreSQL temporaire. Le workflow `.github/workflows/ci.yml` ne déploie pas l’application.
+
+`npm run lint` utilise ESLint 9 avec la configuration plate `eslint.config.mjs` (Next.js 16 ne fournit plus la commande `next lint`).
 
 ## Données et configuration
 

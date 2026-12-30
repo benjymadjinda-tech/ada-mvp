@@ -29,7 +29,7 @@ export default function PricingPage() {
 
       // Redirection vers Stripe Checkout
       if (data.url) {
-        window.location.href = data.url;
+        window.location.assign(data.url);
       }
     } catch (err: any) {
       setError(err.message || "Une erreur est survenue");

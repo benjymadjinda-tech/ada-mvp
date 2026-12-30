@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { exerciseId: string } }
+  { params }: { params: Promise<{ exerciseId: string }> }
 ) {
   const auth = await authenticateLearningRequest(request);
   if (!auth.user) {
@@ -31,10 +31,11 @@ export async function POST(
   }
 
   try {
+    const { exerciseId } = await params;
     const result = await submitExerciseAttempt(
       prisma,
       auth.user.email,
-      params.exerciseId,
+      exerciseId,
       answer
     );
     if (!result) {
