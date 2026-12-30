@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EDUCATION_LEVELS, SUBJECTS, GOALS } from "@/lib/utils";
+import { learningFetch } from "@/lib/learning-client";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -10,6 +11,8 @@ export default function OnboardingPage() {
   const [subjects, setSubjects] = useState<string[]>([]);
   const [educationLevel, setEducationLevel] = useState<string | null>(null);
   const [goal, setGoal] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const toggleSubject = (slug: string) => {
     setSubjects((prev) =>
@@ -22,14 +25,36 @@ export default function OnboardingPage() {
     (step === 1 && educationLevel) ||
     (step === 2 && goal);
 
-  const handleFinish = () => {
-    // TODO: save to DB / user profile after auth is ready
-    // For now we store in localStorage so the dashboard can read it
-    localStorage.setItem(
-      "ada_onboarding",
-      JSON.stringify({ subjects, educationLevel, goal })
-    );
-    router.push("/dashboard");
+  const handleFinish = async () => {
+    if (!educationLevel || !goal || subjects.length === 0 || saving) return;
+    setSaving(true);
+    setError("");
+
+    try {
+      const response = await learningFetch("/api/learning/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subjects, educationLevel, goal })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Impossible d’enregistrer tes choix.");
+      }
+
+      localStorage.setItem(
+        "ada_onboarding",
+        JSON.stringify({ subjects, educationLevel, goal })
+      );
+      router.push("/dashboard");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible d’enregistrer tes choix pour le moment."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -140,6 +165,13 @@ export default function OnboardingPage() {
 
         {/* Navigation buttons */}
         <div className="flex gap-3 mt-8">
+          {error && (
+            <p role="alert" className="w-full text-sm text-red-700 bg-red-50 rounded-xl px-4 py-3">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-3 mt-3">
           {step > 0 && (
             <button
               onClick={() => setStep((s) => s - 1)}
@@ -149,19 +181,21 @@ export default function OnboardingPage() {
             </button>
           )}
           <button
-            disabled={!canContinue}
+            disabled={!canContinue || saving}
             onClick={() => {
               if (step < 2) setStep((s) => s + 1);
-              else handleFinish();
+              else void handleFinish();
             }}
             className={`flex-1 py-3.5 rounded-xl font-semibold text-white transition ${
-              canContinue
+              canContinue && !saving
                 ? "bg-ada-blue hover:opacity-90"
                 : "bg-gray-300 cursor-not-allowed"
             }`}
           >
             {step === 2
-              ? "Lancer mon parcours"
+              ? saving
+                ? "Enregistrement…"
+                : "Lancer mon parcours"
               : `Continuer${step === 0 && subjects.length ? ` (${subjects.length})` : ""}`}
           </button>
         </div>

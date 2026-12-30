@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { learningFetch } from "@/lib/learning-client";
 
 type Message = {
   role: "user" | "assistant";
@@ -26,7 +27,7 @@ function TutorContent() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load onboarding context
+  // Load the saved learning context; keep the local copy as a fallback.
   useEffect(() => {
     const raw = localStorage.getItem("ada_onboarding");
     if (raw) {
@@ -37,6 +38,23 @@ function TutorContent() {
       } catch {}
     }
 
+    let active = true;
+    learningFetch("/api/learning")
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!active || !data.profile) return;
+        if (data.profile.educationLevel) setEducationLevel(data.profile.educationLevel);
+        setSubjects(data.profile.subjects.map((subject: { slug: string }) => subject.slug));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (messages.length === 0 && mode === "chat") {
       setMessages([
         {
@@ -46,7 +64,7 @@ function TutorContent() {
         }
       ]);
     }
-  }, []);
+  }, [messages.length, mode]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
